@@ -1,0 +1,78 @@
+services:
+  runtime-postgres:
+    image: postgres:16
+    container_name: runtime-postgres
+    environment:
+      POSTGRES_DB: sonataflow_runtime
+      POSTGRES_USER: kogito-user
+      POSTGRES_PASSWORD: kogito-pass
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kogito-user -d sonataflow_runtime"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  data-index-postgres:
+    image: postgres:16
+    container_name: data-index-postgres
+    environment:
+      POSTGRES_DB: kogito
+      POSTGRES_USER: kogito-user
+      POSTGRES_PASSWORD: kogito-pass
+    ports:
+      - "5434:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kogito-user -d kogito"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+ 
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.1.8
+    container_name: redpanda
+    command:
+      - redpanda
+      - start
+      - --overprovisioned
+      - --smp=1
+      - --memory=1G
+      - --reserve-memory=0M
+      - --node-id=0
+      - --check=false
+      - --kafka-addr=PLAINTEXT://0.0.0.0:9092,OUTSIDE://0.0.0.0:19092
+      - --advertise-kafka-addr=PLAINTEXT://redpanda:9092,OUTSIDE://localhost:19092
+    ports:
+      - "9092:9092"
+      - "19092:19092"
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster info --brokers=localhost:19092"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  data-index:
+    image: quay.io/kiegroup/kogito-data-index-postgresql:latest
+    container_name: data-index
+    depends_on:
+      data-index-postgres:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+    ports:
+      - "8180:8080"
+    volumes:
+      - ./target/classes/META-INF/resources/persistence/protobuf:/home/kogito/data/protobufs/
+    environment:
+      QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://data-index-postgres:5432/kogito
+      QUARKUS_DATASOURCE_USERNAME: kogito-user
+      QUARKUS_DATASOURCE_PASSWORD: kogito-pass
+      QUARKUS_DATASOURCE_DB_KIND: postgresql
+      QUARKUS_FLYWAY_MIGRATE_AT_START: "true"
+      QUARKUS_HIBERNATE_ORM_DATABASE_GENERATION: update
+      KOGITO_DATA_INDEX_QUARKUS_PROFILE: kafka-events-support
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      QUARKUS_HTTP_CORS: "true"
+      QUARKUS_HTTP_CORS_ORIGINS: "/.*/"
+

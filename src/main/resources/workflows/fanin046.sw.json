@@ -1,0 +1,33 @@
+{
+  "version": "1.0",
+  "specVersion": "0.8",
+  "start": "HandleOrder",
+  "functions": [
+    {
+      "name": "passThrough",
+      "type": "custom",
+      "operation": "service:java:org.acme.OrderFunctions::passThrough"
+    }
+  ],
+  "states": [
+    {
+      "name": "HandleOrder",
+      "type": "operation",
+      "actions": [
+        {
+          "functionRef": {
+            "refName": "passThrough",
+            "arguments": {
+              "orderId": "${.orderId}",
+              "customerId": "${.customerId}",
+              "amount": "${.amount}"
+            }
+          }
+        }
+      ],
+      "end": true
+    }
+  ],
+  "id": "fanin046",
+  "name": "fanin046"
+}
